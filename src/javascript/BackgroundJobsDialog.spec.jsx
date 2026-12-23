@@ -1,15 +1,18 @@
 import React from 'react';
 import {render, screen} from '@testing-library/react';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {BackgroundJobsDialog} from './BackgroundJobsDialog';
 
 // Mock Apollo's useQuery so we control the data the dialog renders.
-const mockUseQuery = jest.fn();
-jest.mock('@apollo/client', () => ({
+const mockUseQuery = vi.fn();
+vi.mock('@apollo/client', () => ({
     useQuery: (...args) => mockUseQuery(...args)
 }));
 
-// Moonstone Button -> a plain button exposing its label so we can query by text.
-jest.mock('@jahia/moonstone', () => ({
+// The real Moonstone components (Modal, Switch, Loader...), except Button -> a plain button
+// exposing its label so we can query by text.
+vi.mock('@jahia/moonstone', async importOriginal => ({
+    ...await importOriginal(),
     // eslint-disable-next-line react/prop-types
     Button: ({label, onClick, disabled}) => (
         <button type="button" disabled={disabled} onClick={onClick}>{label}</button>
@@ -18,8 +21,8 @@ jest.mock('@jahia/moonstone', () => ({
 
 const baseProps = {
     isOpen: true,
-    onClose: jest.fn(),
-    onExited: jest.fn(),
+    onClose: vi.fn(),
+    onExited: vi.fn(),
     siteKey: 'mySite',
     path: '/sites/mySite'
 };
@@ -55,7 +58,7 @@ const buildQueryResult = overrides => ({
     data: undefined,
     loading: false,
     error: undefined,
-    refetch: jest.fn(),
+    refetch: vi.fn(),
     networkStatus: 7,
     ...overrides
 });
