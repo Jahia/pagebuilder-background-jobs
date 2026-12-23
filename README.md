@@ -31,7 +31,7 @@ Jahia module that adds a **Background Jobs** dialog to the JContent Page Builder
   - `src/main/import/permissions.xml`
   - `src/main/import/roles.xml`
 - Build configuration:
-  - `webpack.config.js`
+  - `vite.config.ts` (Vite build and Vitest tests)
   - `pom.xml`
 - Tests:
   - `src/test/java/org/jahia/support/modules/pagebuilder/backgroundjobs/graphql/` — `GqlJahiaAdminQueryBackgroundJobsExtensionTest.java`, `GqlPageBuilderBackgroundJobTest.java` (JUnit)
