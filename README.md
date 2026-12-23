@@ -240,7 +240,7 @@ The UI button is hidden when `canAccessPageBuilderBackgroundJobs(...)` returns `
 
 ### Jahia version
 
-- **Minimum Jahia**: 8.2.2.0 (via parent `jahia-modules` in `pom.xml`)
+- **Minimum Jahia**: 8.2.3.11 (via parent `jahia-modules` in `pom.xml`)
 - **Minimum graphql-dxm-provider**: 3.2.0
 
 ### Module deployment
