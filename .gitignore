@@ -15,3 +15,9 @@ coverage/
 .env
 .env.*
 !.env.example
+# Vite / Module Federation temporary files
+.__*
+
+# Yarn 4: keep only the release binary
+.yarn/*
+!.yarn/releases

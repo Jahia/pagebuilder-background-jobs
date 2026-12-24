@@ -1,23 +1,17 @@
-import React, {useMemo, useState, useEffect} from 'react';
+import React, {useMemo, useState, useEffect, useRef} from 'react';
 import PropTypes from 'prop-types';
 import {useQuery} from '@apollo/client';
 import {
-    Dialog,
-    DialogActions,
-    DialogContent,
-    DialogTitle,
-    FormControlLabel,
+    Button,
+    Loader,
+    Modal,
+    ModalBody,
+    ModalFooter,
+    ModalHeader,
     Switch,
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableRow,
     TablePagination,
-    Typography,
-    CircularProgress
-} from '@material-ui/core';
-import {Button} from '@jahia/moonstone';
+    Typography
+} from '@jahia/moonstone';
 import {BackgroundJobsQuery} from './backgroundJobs.gql-queries';
 
 const AUTO_REFRESH_DELAY_MS = 5000;
@@ -29,7 +23,19 @@ const SESSION_STORAGE_KEY = 'pagebuilderBackgroundJobsDialogState';
 // so the status fold/unfold control's 11px label meets the AAA contrast target while
 // remaining visually recognisable as the same teal-blue link colour.
 const STATUS_TOGGLE_COLOR = '#0a5c7a';
+const DIALOG_TITLE_ID = 'background-jobs-dialog-title';
+// Same footprint as the former Material-UI dialog (fullWidth, maxWidth="xl").
+const DIALOG_STYLE = {width: 'calc(100% - 96px)', maxWidth: '1920px'};
+const SWITCH_LABEL_STYLE = {display: 'inline-flex', alignItems: 'center', gap: '8px', cursor: 'pointer'};
+const SWITCH_TEXT_STYLE = {color: '#1f2a33', fontWeight: 500, fontSize: '13px'};
+// Moonstone's Table lays its rows out with flexbox for data tables, which ignores the
+// colSpan status rows and the fixed column widths of this one: it stays a native <table>,
+// with the cell border and alignment it had with Material-UI.
+const TABLE_STYLE = {tableLayout: 'fixed', minWidth: '980px', width: '100%', borderCollapse: 'collapse', borderSpacing: 0};
+const HEADER_ROW_STYLE = {height: 56};
+const CELL_BASE_STYLE = {textAlign: 'left', verticalAlign: 'middle', borderBottom: '1px solid rgba(224, 224, 224, 1)'};
 const COMPACT_HEADER_CELL_STYLE = {
+    ...CELL_BASE_STYLE,
     // #1f2a33 on white is ~14.6:1, already comfortably above the AAA 7:1 target.
     color: '#1f2a33',
     fontWeight: 600,
@@ -41,6 +47,7 @@ const COMPACT_HEADER_CELL_STYLE = {
     textOverflow: 'ellipsis'
 };
 const COMPACT_CELL_STYLE = {
+    ...CELL_BASE_STYLE,
     // #25313b on white is ~13.3:1, already comfortably above the AAA 7:1 target.
     color: '#25313b',
     fontSize: '11px',
@@ -207,7 +214,32 @@ const toJobKey = (job, index) => [
     index
 ].join('|');
 
+const LabelledSwitch = ({label, isChecked, onChange, style}) => (
+    <label style={{...SWITCH_LABEL_STYLE, ...style}}>
+        <Switch checked={isChecked} onChange={(event, value, checked) => onChange(checked)}/>
+        <span style={SWITCH_TEXT_STYLE}>{label}</span>
+    </label>
+);
+
+LabelledSwitch.propTypes = {
+    label: PropTypes.string.isRequired,
+    isChecked: PropTypes.bool.isRequired,
+    onChange: PropTypes.func.isRequired,
+    style: PropTypes.object
+};
+
 export const BackgroundJobsDialog = ({isOpen, onClose, onExited, siteKey, path, isInitialShowAll = false}) => {
+    // Moonstone's Modal has no exit transition: call onExited as soon as the dialog closes,
+    // where Material-UI called it at the end of its exit animation.
+    const wasOpenRef = useRef(isOpen);
+    useEffect(() => {
+        if (wasOpenRef.current && !isOpen) {
+            onExited();
+        }
+
+        wasOpenRef.current = isOpen;
+    }, [isOpen, onExited]);
+
     const [autoRefresh, setAutoRefresh] = useState(() => {
         const state = readSessionState();
         return typeof state?.autoRefresh === 'boolean' ? state.autoRefresh : false;
@@ -386,181 +418,172 @@ export const BackgroundJobsDialog = ({isOpen, onClose, onExited, siteKey, path, 
     }, [autoRefresh, groupFilters, statusExpanded, rowsPerPage]);
 
     return (
-        <Dialog
-            fullWidth
-            maxWidth="xl"
-            open={isOpen}
-            aria-labelledby="background-jobs-dialog-title"
-            onClose={onClose}
-            onExited={onExited}
+        <Modal
+            size="full"
+            isOpen={isOpen}
+            style={DIALOG_STYLE}
+            aria-labelledby={DIALOG_TITLE_ID}
+            onOpenChange={open => {
+                if (!open) {
+                    onClose();
+                }
+            }}
         >
-            <DialogTitle id="background-jobs-dialog-title">
-                {dialogTitle}
-            </DialogTitle>
-            <DialogContent>
-                <div style={{display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '16px'}}>
-                    <FormControlLabel
-                        control={(
-                            <Switch
-                                checked={autoRefresh}
-                                color="primary"
-                                onChange={event => setAutoRefresh(event.target.checked)}
-                            />
-                        )}
-                        label={<span style={{color: '#1f2a33', fontWeight: 500, fontSize: '13px'}}>Auto refresh</span>}
-                    />
-                    <Button
-                        label={networkStatus === 4 ? 'Refreshing...' : 'Refresh'}
-                        variant="outlined"
-                        size="default"
-                        disabled={networkStatus === 4}
-                        onClick={() => {
-                            // Same rationale as the auto-refresh interval above: errors are
-                            // already reflected in the `error` state, so we just avoid an
-                            // unhandled promise rejection here.
-                            refetch().catch(() => {});
-                        }}
-                    />
-                </div>
-
-                {loading && !data && (
-                    <div style={{display: 'flex', justifyContent: 'center', padding: '24px'}}>
-                        <CircularProgress size={24}/>
+            <>
+                <ModalHeader id={DIALOG_TITLE_ID} title={dialogTitle}/>
+                <ModalBody>
+                    <div style={{display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '16px'}}>
+                        <LabelledSwitch
+                            label="Auto refresh"
+                            isChecked={autoRefresh}
+                            onChange={setAutoRefresh}
+                        />
+                        <Button
+                            label={networkStatus === 4 ? 'Refreshing...' : 'Refresh'}
+                            variant="outlined"
+                            size="default"
+                            disabled={networkStatus === 4}
+                            onClick={() => {
+                                // Same rationale as the auto-refresh interval above: errors are
+                                // already reflected in the `error` state, so we just avoid an
+                                // unhandled promise rejection here.
+                                refetch().catch(() => {});
+                            }}
+                        />
                     </div>
-                )}
 
-                {error && (
-                    <Typography color="error" style={{marginBottom: '12px'}}>
-                        Unable to load jobs: {error.message}
-                    </Typography>
-                )}
-
-                {!loading && !error && jobs.length === 0 && (
-                    <Typography style={{padding: '8px 0'}}>{emptyMessage}</Typography>
-                )}
-
-                {jobs.length > 0 && (
-                    <div style={{display: 'flex', gap: '24px', marginTop: '8px'}}>
-                        {showAllJobs && (
-                            <div style={{minWidth: '220px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start'}}>
-                                {groups.map(group => (
-                                    <FormControlLabel
-                                        key={group}
-                                        style={{marginTop: 0, marginBottom: 0}}
-                                        control={(
-                                            <Switch
-                                                checked={groupFilters[group] !== false}
-                                                color="primary"
-                                                onChange={() => handleToggleGroup(group)}
-                                            />
-                                        )}
-                                        label={<span style={{color: '#1f2a33', fontWeight: 500, fontSize: '13px'}}>{group}</span>}
-                                    />
-                                ))}
-                            </div>
-                        )}
-
-                        <div style={{flex: 1, overflowX: 'auto'}}>
-                            <Table size="small" style={{tableLayout: 'fixed', minWidth: '980px'}}>
-                                <TableHead>
-                                    <TableRow>
-                                        <TableCell style={{...COMPACT_HEADER_CELL_STYLE, width: '16%'}}>Creation time</TableCell>
-                                        <TableCell style={{...COMPACT_HEADER_CELL_STYLE, width: '11%'}}>Type</TableCell>
-                                        <TableCell style={{...COMPACT_HEADER_CELL_STYLE, width: '21%'}}>Job name</TableCell>
-                                        <TableCell style={{...COMPACT_HEADER_CELL_STYLE, width: '15%'}}>User</TableCell>
-                                        <TableCell style={{...COMPACT_HEADER_CELL_STYLE, width: '29%'}}>Description</TableCell>
-                                        <TableCell style={{...COMPACT_HEADER_CELL_STYLE, width: '8%'}}>Duration</TableCell>
-                                    </TableRow>
-                                </TableHead>
-                                {statusKeys.map(status => {
-                                    const isExpanded = statusExpanded[status] !== false;
-                                    const statusGroupId = `background-jobs-status-group-${status}`;
-                                    return (
-                                        // One <TableBody> (native <tbody>) per status group instead of a
-                                        // React.Fragment: this gives the disclosure button a single, stable
-                                        // element id to point `aria-controls` at (an id is only valid once
-                                        // per document, so it cannot be repeated on every job row), and the
-                                        // element still exists - holding at least the toggle's own row - even
-                                        // while collapsed. Multiple <tbody> elements inside one <table> are
-                                        // valid HTML and render identically to the previous single-tbody markup.
-                                        <TableBody key={status} id={statusGroupId}>
-                                            <TableRow style={{height: 18}}>
-                                                <TableCell colSpan={6} style={{padding: '0 4px', height: '18px'}}>
-                                                    <button
-                                                        type="button"
-                                                        aria-expanded={isExpanded}
-                                                        aria-controls={statusGroupId}
-                                                        style={{
-                                                                background: 'none',
-                                                                border: 0,
-                                                                color: STATUS_TOGGLE_COLOR,
-                                                                cursor: 'pointer',
-                                                                fontSize: '10px',
-                                                                fontWeight: 600,
-                                                                padding: 0
-                                                            }}
-                                                        onClick={() => handleToggleStatus(status)}
-                                                    >
-                                                        {isExpanded ? '▼ ' : '▶ '}
-                                                        {`STATUS:${status} (${statusCounts[status]} ITEMS)`}
-                                                    </button>
-                                                </TableCell>
-                                            </TableRow>
-
-                                            {isExpanded &&
-                                                (jobsByStatus[status] || [])
-                                                    .filter(job => pagedVisibleJobKeys.has(job.__key))
-                                                    .map(job => (
-                                                        <TableRow key={job.__key} style={{height: 'auto'}}>
-                                                            <TableCell style={COMPACT_CELL_STYLE}>{formatCreationDate(job)}</TableCell>
-                                                            <TableCell style={COMPACT_CELL_STYLE}>{job?.group || '-'}</TableCell>
-                                                            <TableCell
-                                                                title={job?.name || '-'}
-                                                                style={{
-                                                                    ...COMPACT_CELL_STYLE,
-                                                                    overflow: 'hidden',
-                                                                    textOverflow: 'ellipsis'
-                                                                }}
-                                                            >
-                                                                {job?.name || '-'}
-                                                            </TableCell>
-                                                            <TableCell style={WRAP_CELL_STYLE}>{formatUser(job?.userKey)}</TableCell>
-                                                            <TableCell
-                                                                title={job?.jobDescription || job?.name || '-'}
-                                                                style={WRAP_CELL_STYLE}
-                                                            >
-                                                                {job?.jobDescription || job?.name || '-'}
-                                                            </TableCell>
-                                                            <TableCell style={COMPACT_CELL_STYLE}>{formatDuration(job?.duration)}</TableCell>
-                                                        </TableRow>
-                                                    ))}
-                                        </TableBody>
-                                    );
-                                })}
-                            </Table>
-
-                            <TablePagination
-                                component="div"
-                                count={expandedVisibleJobs.length}
-                                page={page}
-                                rowsPerPage={rowsPerPage}
-                                rowsPerPageOptions={[50, 25, 10]}
-                                style={{fontSize: '11px', minHeight: '32px'}}
-                                SelectProps={{style: {fontSize: '11px'}}}
-                                onChangePage={(event, nextPage) => setPage(nextPage)}
-                                onChangeRowsPerPage={event => {
-                                    setRowsPerPage(parseInt(event.target.value, 10));
-                                    setPage(0);
-                                }}
-                            />
+                    {loading && !data && (
+                        <div style={{display: 'flex', justifyContent: 'center', padding: '24px'}}>
+                            <Loader size="big"/>
                         </div>
-                    </div>
-                )}
-            </DialogContent>
-            <DialogActions>
-                <Button label="Close" variant="ghost" size="default" onClick={onClose}/>
-            </DialogActions>
-        </Dialog>
+                    )}
+
+                    {error && (
+                        <Typography style={{color: 'var(--moon-color-danger)', marginBottom: '12px'}}>
+                            Unable to load jobs: {error.message}
+                        </Typography>
+                    )}
+
+                    {!loading && !error && jobs.length === 0 && (
+                        <Typography style={{padding: '8px 0'}}>{emptyMessage}</Typography>
+                    )}
+
+                    {jobs.length > 0 && (
+                        <div style={{display: 'flex', gap: '24px', marginTop: '8px'}}>
+                            {showAllJobs && (
+                                <div style={{minWidth: '220px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start'}}>
+                                    {groups.map(group => (
+                                        <LabelledSwitch
+                                            key={group}
+                                            label={group}
+                                            style={{padding: '4px 0'}}
+                                            isChecked={groupFilters[group] !== false}
+                                            onChange={() => handleToggleGroup(group)}
+                                        />
+                                    ))}
+                                </div>
+                            )}
+
+                            <div style={{flex: 1, overflowX: 'auto'}}>
+                                <table style={TABLE_STYLE}>
+                                    <thead>
+                                        <tr style={HEADER_ROW_STYLE}>
+                                            <th style={{...COMPACT_HEADER_CELL_STYLE, width: '16%'}}>Creation time</th>
+                                            <th style={{...COMPACT_HEADER_CELL_STYLE, width: '11%'}}>Type</th>
+                                            <th style={{...COMPACT_HEADER_CELL_STYLE, width: '21%'}}>Job name</th>
+                                            <th style={{...COMPACT_HEADER_CELL_STYLE, width: '15%'}}>User</th>
+                                            <th style={{...COMPACT_HEADER_CELL_STYLE, width: '29%'}}>Description</th>
+                                            <th style={{...COMPACT_HEADER_CELL_STYLE, width: '8%'}}>Duration</th>
+                                        </tr>
+                                    </thead>
+                                    {statusKeys.map(status => {
+                                        const isExpanded = statusExpanded[status] !== false;
+                                        const statusGroupId = `background-jobs-status-group-${status}`;
+                                        return (
+                                            // One <tbody> per status group instead of a
+                                            // React.Fragment: this gives the disclosure button a single, stable
+                                            // element id to point `aria-controls` at (an id is only valid once
+                                            // per document, so it cannot be repeated on every job row), and the
+                                            // element still exists - holding at least the toggle's own row - even
+                                            // while collapsed. Multiple <tbody> elements inside one <table> are
+                                            // valid HTML and render identically to the previous single-tbody markup.
+                                            <tbody key={status} id={statusGroupId}>
+                                                <tr style={{height: 18}}>
+                                                    <td colSpan={6} style={{...CELL_BASE_STYLE, padding: '0 4px', height: '18px'}}>
+                                                        <button
+                                                            type="button"
+                                                            aria-expanded={isExpanded}
+                                                            aria-controls={statusGroupId}
+                                                            style={{
+                                                                    background: 'none',
+                                                                    border: 0,
+                                                                    color: STATUS_TOGGLE_COLOR,
+                                                                    cursor: 'pointer',
+                                                                    fontSize: '10px',
+                                                                    fontWeight: 600,
+                                                                    padding: 0
+                                                                }}
+                                                            onClick={() => handleToggleStatus(status)}
+                                                        >
+                                                            {isExpanded ? '▼ ' : '▶ '}
+                                                            {`STATUS:${status} (${statusCounts[status]} ITEMS)`}
+                                                        </button>
+                                                    </td>
+                                                </tr>
+
+                                                {isExpanded &&
+                                                    (jobsByStatus[status] || [])
+                                                        .filter(job => pagedVisibleJobKeys.has(job.__key))
+                                                        .map(job => (
+                                                            <tr key={job.__key} style={{height: 'auto'}}>
+                                                                <td style={COMPACT_CELL_STYLE}>{formatCreationDate(job)}</td>
+                                                                <td style={COMPACT_CELL_STYLE}>{job?.group || '-'}</td>
+                                                                <td
+                                                                    title={job?.name || '-'}
+                                                                    style={{
+                                                                        ...COMPACT_CELL_STYLE,
+                                                                        overflow: 'hidden',
+                                                                        textOverflow: 'ellipsis'
+                                                                    }}
+                                                                >
+                                                                    {job?.name || '-'}
+                                                                </td>
+                                                                <td style={WRAP_CELL_STYLE}>{formatUser(job?.userKey)}</td>
+                                                                <td
+                                                                    title={job?.jobDescription || job?.name || '-'}
+                                                                    style={WRAP_CELL_STYLE}
+                                                                >
+                                                                    {job?.jobDescription || job?.name || '-'}
+                                                                </td>
+                                                                <td style={COMPACT_CELL_STYLE}>{formatDuration(job?.duration)}</td>
+                                                            </tr>
+                                                        ))}
+                                            </tbody>
+                                        );
+                                    })}
+                                </table>
+
+                                <TablePagination
+                                    totalNumberOfRows={expandedVisibleJobs.length}
+                                    currentPage={page + 1}
+                                    rowsPerPage={rowsPerPage}
+                                    rowsPerPageOptions={[50, 25, 10]}
+                                    style={{fontSize: '11px', minHeight: '32px'}}
+                                    onPageChange={nextPage => setPage(nextPage - 1)}
+                                    onRowsPerPageChange={nextRowsPerPage => {
+                                        setRowsPerPage(nextRowsPerPage);
+                                        setPage(0);
+                                    }}
+                                />
+                            </div>
+                        </div>
+                    )}
+                </ModalBody>
+                <ModalFooter>
+                    <Button label="Close" variant="ghost" size="default" onClick={onClose}/>
+                </ModalFooter>
+            </>
+        </Modal>
     );
 };
 

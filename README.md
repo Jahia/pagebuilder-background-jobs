@@ -31,7 +31,7 @@ Jahia module that adds a **Background Jobs** dialog to the JContent Page Builder
   - `src/main/import/permissions.xml`
   - `src/main/import/roles.xml`
 - Build configuration:
-  - `webpack.config.js`
+  - `vite.config.ts` (Vite build and Vitest tests)
   - `pom.xml`
 - Tests:
   - `src/test/java/org/jahia/support/modules/pagebuilder/backgroundjobs/graphql/` — `GqlJahiaAdminQueryBackgroundJobsExtensionTest.java`, `GqlPageBuilderBackgroundJobTest.java` (JUnit)
@@ -240,7 +240,7 @@ The UI button is hidden when `canAccessPageBuilderBackgroundJobs(...)` returns `
 
 ### Jahia version
 
-- **Minimum Jahia**: 8.2.2.0 (via parent `jahia-modules` in `pom.xml`)
+- **Minimum Jahia**: 8.2.3.11 (via parent `jahia-modules` in `pom.xml`)
 - **Minimum graphql-dxm-provider**: 3.2.0
 
 ### Module deployment
