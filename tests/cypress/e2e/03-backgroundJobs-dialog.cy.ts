@@ -1,0 +1,70 @@
+import {createSite, deleteSite} from '@jahia/cypress';
+
+/**
+ * The jContent UI of the module: the header action of the Page Builder view and the jobs dialog it
+ * opens (a moonstone Modal since the Vite migration, formerly a Material-UI Dialog).
+ */
+describe('Page Builder Background Jobs — dialog', () => {
+    const SITE_KEY = 'pbjuisite';
+    const ACTION = '[data-sel-role="pageBuilderBackgroundJobs"]';
+    const DIALOG = '[role="dialog"][aria-labelledby="background-jobs-dialog-title"]';
+
+    const openDialog = () => {
+        // Pages open in the Page Builder view, where the action is shown
+        cy.visit(`/jahia/jcontent/${SITE_KEY}/en/pages/home`);
+        cy.get(ACTION).should('be.visible').and('contain.text', 'Publication jobs');
+        // The jContent view stays under a loading mask (z-index 9999, above the modal) until the page is
+        // rendered in the Page Builder iframe: the first render on a fresh Jahia takes several seconds
+        cy.get('[style*="color-light40"]', {timeout: 30000}).should('not.exist');
+        cy.get(ACTION).click();
+        cy.get(DIALOG).should('be.visible');
+    };
+
+    before(() => {
+        cy.login();
+        createSite(SITE_KEY, {
+            languages: 'en',
+            locale: 'en',
+            serverName: 'localhost',
+            templateSet: 'dx-base-demo-templates'
+        });
+    });
+
+    beforeEach(() => {
+        cy.login();
+    });
+
+    after(() => {
+        cy.login();
+        deleteSite(SITE_KEY);
+    });
+
+    it('opens the publication jobs dialog from the Page Builder header', () => {
+        openDialog();
+        cy.get(DIALOG).find('#background-jobs-dialog-title').should('have.text', 'PUBLICATION JOBS');
+        cy.get(DIALOG).contains('Auto refresh').should('be.visible');
+        cy.get(DIALOG).contains('button', 'Refresh').should('be.visible');
+        // No publication runs on this site: the dialog lists no job
+        cy.get(DIALOG).contains('No publication jobs found.').should('be.visible');
+    });
+
+    it('closes with the Close button', () => {
+        openDialog();
+        cy.get(DIALOG).find('footer').contains('button', 'Close').click();
+        cy.get(DIALOG).should('not.exist');
+    });
+
+    it('closes with Escape', () => {
+        openDialog();
+        cy.get('body').type('{esc}');
+        cy.get(DIALOG).should('not.exist');
+    });
+
+    it('opens again after it was closed', () => {
+        openDialog();
+        cy.get(DIALOG).find('footer').contains('button', 'Close').click();
+        cy.get(DIALOG).should('not.exist');
+        cy.get(ACTION).click();
+        cy.get(DIALOG).should('be.visible');
+    });
+});
