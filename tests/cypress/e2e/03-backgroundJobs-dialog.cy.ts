@@ -12,7 +12,10 @@ describe('Page Builder Background Jobs — dialog', () => {
     const openDialog = () => {
         // Pages open in the Page Builder view, where the action is shown
         cy.visit(`/jahia/jcontent/${SITE_KEY}/en/pages/home`);
-        cy.get(ACTION).should('be.visible').and('contain.text', 'Publication jobs');
+        // The action is shown once jContent has loaded the page. The first render of a page of the site on
+        // a fresh Jahia is slow: measured 22 s in the Docker harness, then less than 1.5 s for the next
+        // renders, so the default 4 s is too short for the first visit.
+        cy.get(ACTION, {timeout: 60000}).should('be.visible').and('contain.text', 'Publication jobs');
         // The jContent view stays under a loading mask (z-index 9999, above the modal) until the page is
         // rendered in the Page Builder iframe: the first render on a fresh Jahia takes several seconds
         cy.get('[style*="color-light40"]', {timeout: 30000}).should('not.exist');
