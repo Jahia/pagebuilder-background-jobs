@@ -1,4 +1,4 @@
-import {createSite, deleteSite} from '@jahia/cypress';
+import {createSite, deleteSite, publishAndWaitJobEnding} from '@jahia/cypress';
 
 /**
  * The jContent UI of the module: the header action of the Page Builder view and the jobs dialog it
@@ -28,6 +28,8 @@ describe('Page Builder Background Jobs — dialog', () => {
             serverName: 'localhost',
             templateSet: 'dx-base-demo-templates'
         });
+        // A finished publication of the site, for the dialog to list
+        publishAndWaitJobEnding(`/sites/${SITE_KEY}/home`, ['en']);
     });
 
     beforeEach(() => {
@@ -44,8 +46,10 @@ describe('Page Builder Background Jobs — dialog', () => {
         cy.get(DIALOG).find('#background-jobs-dialog-title').should('have.text', 'PUBLICATION JOBS');
         cy.get(DIALOG).contains('Auto refresh').should('be.visible');
         cy.get(DIALOG).contains('button', 'Refresh').should('be.visible');
-        // No publication runs on this site: the dialog lists no job
-        cy.get(DIALOG).contains('No publication jobs found.').should('be.visible');
+        // The publication of the site made in before() is listed, triggered by root
+        cy.get(DIALOG).find('table th').should('contain.text', 'Job name');
+        cy.get(DIALOG).find('table tbody tr').filter(':contains("PublicationJob")').should('have.length.greaterThan', 0)
+            .first().should('contain.text', 'root');
     });
 
     it('closes with the Close button', () => {
